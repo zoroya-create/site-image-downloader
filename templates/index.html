@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>サイト画像一括ダウンロード | ぞろ屋 Webツール</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin 1s linear infinite; }
+    .img-card input[type=checkbox]:checked + .img-frame {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 2px #3b82f6;
+    }
+    .img-card:hover .img-frame { border-color: #93c5fd; }
+    .img-frame { border: 2px solid transparent; transition: border-color .15s, box-shadow .15s; }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col text-gray-800">
+
+  <!-- ニュースレター CTA バナー -->
+  <div class="bg-amber-50 border-b border-amber-200">
+    <div class="max-w-5xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm text-amber-800">
+        📬 <strong>ニュースレター未登録の方へ</strong> ── 今なら12万円相当の有料コンテンツを無料プレゼント中
+      </p>
+      <a href="https://online.zoroya.co.jp/p/news-letter" target="_blank" rel="noopener"
+         class="text-xs bg-amber-500 hover:bg-amber-600 text-white font-medium px-4 py-1.5 rounded-full whitespace-nowrap transition-colors">
+        無料で受け取る →
+      </a>
+    </div>
+  </div>
+
+  <!-- ヘッダー -->
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-20 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <img src="https://zoroya.co.jp/favicon.ico" alt="ぞろ屋" class="w-6 h-6 rounded" onerror="this.style.display='none'">
+        <span class="font-bold text-gray-800 text-base">サイト画像一括ダウンロード</span>
+      </div>
+      <a href="https://zoroya.co.jp/" target="_blank" rel="noopener"
+         class="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors">
+        ぞろ屋 公式サイト →
+      </a>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-5xl mx-auto w-full px-4 py-8">
+
+    <!-- URL入力カード -->
+    <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 mb-6">
+      <h1 class="text-xl font-bold mb-1">サイト内の画像を一括取得</h1>
+      <p class="text-sm text-gray-500 mb-5">
+        URLを入力してクロールを開始。画像をチェックして選択し、まとめてZIPでダウンロードできます。
+      </p>
+
+      <div class="flex gap-2 flex-wrap sm:flex-nowrap">
+        <input id="urlInput" type="url" placeholder="https://example.com/"
+               class="flex-1 min-w-0 border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+               onkeydown="if(event.key==='Enter') startCrawl()" />
+        <button id="crawlBtn" onclick="startCrawl()"
+                class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-6 py-3 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap">
+          クロール開始
+        </button>
+      </div>
+
+      <!-- ローディング -->
+      <div id="loadingState" class="hidden mt-5 flex items-center gap-3 text-sm text-gray-500">
+        <svg class="spinner w-5 h-5 text-blue-500 shrink-0" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+        </svg>
+        <span id="loadingText">サイトをクロール中... しばらくお待ちください</span>
+      </div>
+    </div>
+
+    <!-- エラーメッセージ -->
+    <div id="errorMsg" class="hidden bg-red-50 border border-red-200 text-red-700 rounded-xl px-5 py-4 text-sm mb-4"></div>
+
+    <!-- 検索結果 -->
+    <div id="resultsSection" class="hidden">
+
+      <!-- コントロールバー -->
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <p id="resultCount" class="text-sm text-gray-600 font-medium"></p>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="selectAll()"
+                  class="text-xs border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-100 transition-colors">
+            全選択
+          </button>
+          <button onclick="deselectAll()"
+                  class="text-xs border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-100 transition-colors">
+            全解除
+          </button>
+          <button id="downloadBtn" onclick="downloadSelected()"
+                  class="text-xs bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold px-5 py-1.5 rounded-lg transition-colors">
+            選択した画像をDL
+          </button>
+        </div>
+      </div>
+
+      <!-- フィルタータブ -->
+      <div class="flex gap-2 mb-4 overflow-x-auto pb-1 scrollbar-hide">
+        <button class="filter-btn active" data-filter="all" onclick="filterImages(this)">すべて</button>
+        <button class="filter-btn" data-filter=".jpg,.jpeg" onclick="filterImages(this)">JPG</button>
+        <button class="filter-btn" data-filter=".png" onclick="filterImages(this)">PNG</button>
+        <button class="filter-btn" data-filter=".webp" onclick="filterImages(this)">WebP</button>
+        <button class="filter-btn" data-filter=".svg" onclick="filterImages(this)">SVG</button>
+        <button class="filter-btn" data-filter=".gif" onclick="filterImages(this)">GIF</button>
+      </div>
+      <style>
+        .filter-btn { font-size:.75rem; padding:.375rem .75rem; border-radius:9999px; border:1px solid #d1d5db; color:#6b7280; white-space:nowrap; transition:all .15s; cursor:pointer; }
+        .filter-btn:hover { background:#f3f4f6; }
+        .filter-btn.active { border-color:#3b82f6; background:#eff6ff; color:#1d4ed8; }
+      </style>
+
+      <!-- 画像グリッド -->
+      <div id="imageGrid"
+           class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+      </div>
+    </div>
+
+  </main>
+
+  <!-- フッター -->
+  <footer class="bg-white border-t border-gray-200 mt-12">
+    <div class="max-w-5xl mx-auto px-4 py-8 flex flex-col items-center gap-4">
+      <p class="text-sm font-semibold text-gray-700">勝てるホームページ作成会社 ぞろ屋</p>
+
+      <!-- SNS アイコン -->
+      <div class="flex items-center gap-5 flex-wrap justify-center">
+
+        <!-- 公式サイト -->
+        <a href="https://zoroya.co.jp/" target="_blank" rel="noopener" title="公式サイト"
+           class="text-gray-400 hover:text-gray-700 transition-colors">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+          </svg>
+        </a>
+
+        <!-- X (Twitter) -->
+        <a href="https://x.com/zoroya_llc" target="_blank" rel="noopener" title="X (Twitter)"
+           class="text-gray-400 hover:text-gray-900 transition-colors">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+          </svg>
+        </a>
+
+        <!-- Threads（URLは確認できなかったため仮置き。実際のURLに変更してください） -->
+        <a href="https://www.threads.com/@zoroya_create" target="_blank" rel="noopener" title="Threads"
+           class="text-gray-400 hover:text-gray-900 transition-colors">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 192 192">
+            <path d="M141.537 88.988c-.955-56.661-45.028-78.87-90.54-78.87C10.918 10.118 0 49.317 0 92c0 47.717 18.717 89.88 58.86 89.88 39.06 0 77.08-27.45 79.78-75.39h-26.75c-2.7 30.37-23.56 53.26-52.94 53.26-33.97 0-51.85-33.05-51.85-67.75 0-35.43 17.58-69.81 51.85-69.81 25.35 0 44.38 10.85 50.04 35.78h-25.7c-3.96-11.74-14.77-18.27-26.44-18.27-22.38 0-32.17 24.7-31.87 52.3.3 27.6 10.38 51.97 32.17 51.97 13.37 0 23.85-7.66 27.79-22.44h-26.42V107h52.87c-.04 2.66-.04 5.44-.04 8.12.07-9.59-.02-18.47-.29-26.12z"/>
+          </svg>
+        </a>
+
+        <!-- Instagram -->
+        <a href="https://www.instagram.com/zoroya_create/" target="_blank" rel="noopener" title="Instagram"
+           class="text-gray-400 hover:text-pink-600 transition-colors">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/>
+          </svg>
+        </a>
+
+        <!-- YouTube -->
+        <a href="https://www.youtube.com/@zoroya-strategy" target="_blank" rel="noopener" title="YouTube"
+           class="text-gray-400 hover:text-red-600 transition-colors">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+          </svg>
+        </a>
+
+        <!-- StandFM -->
+        <a href="https://stand.fm/channels/684a1cf6be67144ad5322bd7" target="_blank" rel="noopener" title="StandFM"
+           class="text-gray-400 hover:text-green-600 transition-colors">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/>
+          </svg>
+        </a>
+
+        <!-- Amazon Kindle -->
+        <a href="https://www.amazon.co.jp/%E5%86%85%E7%94%B0-%E6%AD%A3%E5%BD%A6/e/B0CQK86WCZ/" target="_blank" rel="noopener" title="Amazon Kindle"
+           class="text-gray-400 hover:text-orange-500 transition-colors">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M13.958 10.09c0 1.232.029 2.256-.591 3.351-.502.891-1.301 1.438-2.186 1.438-1.214 0-1.922-.924-1.922-2.292 0-2.692 2.415-3.182 4.7-3.182v.685zm3.186 7.705c-.209.189-.512.201-.745.076-1.051-.872-1.238-1.276-1.814-2.106-1.734 1.767-2.962 2.297-5.209 2.297-2.66 0-4.731-1.641-4.731-4.925 0-2.565 1.391-4.309 3.37-5.164 1.715-.754 4.11-.891 5.942-1.099v-.41c0-.753.059-1.642-.383-2.294-.385-.579-1.124-.82-1.775-.82-1.205 0-2.277.618-2.54 1.897-.054.285-.261.567-.549.582l-3.064-.334c-.259-.056-.545-.267-.472-.663C5.87 2.544 8.658 1.5 11.167 1.5c1.276 0 2.946.339 3.955 1.305 1.276 1.19 1.154 2.778 1.154 4.509v4.084c0 1.229.509 1.767.988 2.429.17.235.207.517-.009.692l-2.07 1.783-.031-.007zM20 17.5c-1.5 1-3 1.5-5.5 2-1.5.3-2 .5-2 1s.5.5 1 .5c1.5 0 4.5-1.5 6.5-3.5z"/>
+          </svg>
+        </a>
+
+      </div>
+
+      <p class="text-xs text-gray-400">© 2026 ぞろ屋合同会社. All rights reserved.</p>
+    </div>
+  </footer>
+
+  <script>
+    let allImages = [];
+
+    async function startCrawl() {
+      let url = document.getElementById('urlInput').value.trim();
+      if (!url) { alert('URLを入力してください'); return; }
+
+      setLoading(true);
+      document.getElementById('resultsSection').classList.add('hidden');
+      document.getElementById('errorMsg').classList.add('hidden');
+
+      try {
+        const res = await fetch('/crawl', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+        if (!res.ok) {
+          const e = await res.json();
+          throw new Error(e.detail || 'エラーが発生しました');
+        }
+        const data = await res.json();
+        allImages = data.images;
+
+        document.getElementById('resultCount').textContent =
+          `${data.pages_crawled} ページ解析 ／ ${data.count} 件の画像を検出`;
+
+        renderImages(allImages);
+        document.getElementById('resultsSection').classList.remove('hidden');
+      } catch (e) {
+        const el = document.getElementById('errorMsg');
+        el.textContent = 'エラー: ' + e.message;
+        el.classList.remove('hidden');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function setLoading(on) {
+      document.getElementById('loadingState').classList.toggle('hidden', !on);
+      const btn = document.getElementById('crawlBtn');
+      btn.disabled = on;
+      btn.classList.toggle('opacity-50', on);
+    }
+
+    function getExt(url) {
+      try {
+        const m = new URL(url).pathname.toLowerCase().match(/\.\w+$/);
+        return m ? m[0] : '';
+      } catch { return ''; }
+    }
+
+    function renderImages(urls) {
+      const grid = document.getElementById('imageGrid');
+      grid.innerHTML = '';
+      urls.forEach(url => {
+        const ext = getExt(url);
+        const name = url.split('/').pop().split('?')[0];
+        const div = document.createElement('div');
+        div.className = 'img-card';
+        div.dataset.ext = ext;
+        div.innerHTML = `
+          <label class="block cursor-pointer select-none">
+            <input type="checkbox" class="img-cb hidden" value="${url}" onchange="updateCount()">
+            <div class="img-frame rounded-xl overflow-hidden bg-gray-100 aspect-square">
+              <img src="${url}" alt="" loading="lazy"
+                   class="w-full h-full object-cover"
+                   onerror="this.closest('.img-card').remove(); updateCount();">
+            </div>
+            <p class="text-xs text-gray-400 mt-1 px-0.5 truncate" title="${url}">${name}</p>
+          </label>`;
+        grid.appendChild(div);
+      });
+      updateCount();
+    }
+
+    function filterImages(btn) {
+      const ext = btn.dataset.filter;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.img-card').forEach(card => {
+        if (ext === 'all') {
+          card.style.display = '';
+        } else {
+          card.style.display = ext.split(',').includes(card.dataset.ext) ? '' : 'none';
+        }
+      });
+    }
+
+    function selectAll() {
+      document.querySelectorAll('.img-card').forEach(card => {
+        if (card.style.display !== 'none')
+          card.querySelector('.img-cb').checked = true;
+      });
+      updateCount();
+    }
+
+    function deselectAll() {
+      document.querySelectorAll('.img-cb').forEach(cb => cb.checked = false);
+      updateCount();
+    }
+
+    function updateCount() {
+      const n = document.querySelectorAll('.img-cb:checked').length;
+      document.getElementById('downloadBtn').textContent =
+        n > 0 ? `選択した ${n} 枚をDL` : '選択した画像をDL';
+    }
+
+    async function downloadSelected() {
+      const urls = [...document.querySelectorAll('.img-cb:checked')].map(c => c.value);
+      if (!urls.length) { alert('画像を選択してください'); return; }
+
+      const btn = document.getElementById('downloadBtn');
+      btn.disabled = true;
+      btn.textContent = 'ダウンロード中...';
+
+      try {
+        const siteUrl = document.getElementById('urlInput').value;
+        const siteName = new URL(siteUrl).hostname;
+        const res = await fetch('/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ urls, site_name: siteName })
+        });
+        if (!res.ok) throw new Error('ダウンロードに失敗しました');
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${siteName}_images.zip`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      } catch (e) {
+        alert(e.message);
+      } finally {
+        btn.disabled = false;
+        updateCount();
+      }
+    }
+  </script>
+</body>
+</html>

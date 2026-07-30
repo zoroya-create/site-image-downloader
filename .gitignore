@@ -1,0 +1,30 @@
+# 認証情報（セキュリティ最優先）
+.env
+.env.*
+!.env.example
+credentials.json
+secrets.json
+*.pem
+*_rsa
+
+# Node / JS
+node_modules/
+dist/
+build/
+.next/
+out/
+*.log
+npm-debug.log*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

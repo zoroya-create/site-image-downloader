@@ -83,7 +83,14 @@
 
       <!-- コントロールバー -->
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <p id="resultCount" class="text-sm text-gray-600 font-medium"></p>
+        <div>
+          <p id="resultCount" class="text-sm text-gray-600 font-medium"></p>
+          <label class="mt-1 inline-flex items-center gap-2 text-xs text-gray-500 cursor-pointer select-none">
+            <input id="dedupeToggle" type="checkbox" checked onchange="applyDedupe()"
+                   class="w-3.5 h-3.5 accent-blue-600">
+            <span>同じ画像の小さいサイズ（サムネイル等）を隠して、最大サイズだけ表示する</span>
+          </label>
+        </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button onclick="selectAll()"
                   class="text-xs border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-100 transition-colors">
@@ -106,6 +113,7 @@
         <button class="filter-btn" data-filter=".jpg,.jpeg" onclick="filterImages(this)">JPG</button>
         <button class="filter-btn" data-filter=".png" onclick="filterImages(this)">PNG</button>
         <button class="filter-btn" data-filter=".webp" onclick="filterImages(this)">WebP</button>
+        <button class="filter-btn" data-filter=".avif" onclick="filterImages(this)">AVIF</button>
         <button class="filter-btn" data-filter=".svg" onclick="filterImages(this)">SVG</button>
         <button class="filter-btn" data-filter=".gif" onclick="filterImages(this)">GIF</button>
       </div>
@@ -194,7 +202,7 @@
   </footer>
 
   <script>
-    let allImages = [];
+    let allImages = [];   // [{url, width, height, variants:[url,...]}, ...]
 
     async function startCrawl() {
       let url = document.getElementById('urlInput').value.trim();
@@ -217,10 +225,14 @@
         const data = await res.json();
         allImages = data.images;
 
-        document.getElementById('resultCount').textContent =
-          `${data.pages_crawled} ページ解析 ／ ${data.count} 件の画像を検出`;
+        let summary = `${data.pages_crawled} ページ解析 ／ ${data.count} 件の画像を検出`;
+        if (data.skipped > 0) {
+          summary += `（同じ画像の小さいサイズ ${data.skipped} 件は最大サイズにまとめました）`;
+        }
+        document.getElementById('resultCount').textContent = summary;
 
-        renderImages(allImages);
+        document.getElementById('dedupeToggle').checked = true;
+        applyDedupe();
         document.getElementById('resultsSection').classList.remove('hidden');
       } catch (e) {
         const el = document.getElementById('errorMsg');
@@ -245,28 +257,61 @@
       } catch { return ''; }
     }
 
-    function renderImages(urls) {
+    // 「小さいサイズを隠す」の状態にあわせて表示する画像リストを組み立て直す
+    function applyDedupe() {
+      const hideSmall = document.getElementById('dedupeToggle').checked;
+      const items = [];
+      allImages.forEach(img => {
+        items.push({ url: img.url, width: img.width, height: img.height,
+                     others: img.variants.length, smaller: false });
+        if (!hideSmall) {
+          img.variants.forEach(v => items.push({ url: v, width: 0, height: 0,
+                                                 others: 0, smaller: true }));
+        }
+      });
+      items.sort((a, b) => a.url.localeCompare(b.url));
+      renderImages(items);
+
+      const active = document.querySelector('.filter-btn.active');
+      if (active) filterImages(active);
+    }
+
+    function renderImages(items) {
       const grid = document.getElementById('imageGrid');
       grid.innerHTML = '';
-      urls.forEach(url => {
+      items.forEach(item => {
+        const url = item.url;
         const ext = getExt(url);
         const name = url.split('/').pop().split('?')[0];
+        const sizeLabel = (item.width && item.height) ? `${item.width}×${item.height}` : '';
         const div = document.createElement('div');
         div.className = 'img-card';
         div.dataset.ext = ext;
         div.innerHTML = `
           <label class="block cursor-pointer select-none">
             <input type="checkbox" class="img-cb hidden" value="${url}" onchange="updateCount()">
-            <div class="img-frame rounded-xl overflow-hidden bg-gray-100 aspect-square">
+            <div class="img-frame rounded-xl overflow-hidden bg-gray-100 aspect-square relative">
               <img src="${url}" alt="" loading="lazy"
                    class="w-full h-full object-cover"
+                   onload="tagSize(this)"
                    onerror="this.closest('.img-card').remove(); updateCount();">
+              <span class="size-badge absolute bottom-1 left-1 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded">${sizeLabel}</span>
+              ${item.others ? `<span class="absolute top-1 right-1 bg-blue-600 text-white text-[10px] px-1.5 py-0.5 rounded" title="小さいサイズが他に${item.others}件あります">最大 / 他${item.others}</span>` : ''}
+              ${item.smaller ? `<span class="absolute top-1 left-1 bg-gray-500 text-white text-[10px] px-1.5 py-0.5 rounded">小サイズ</span>` : ''}
             </div>
             <p class="text-xs text-gray-400 mt-1 px-0.5 truncate" title="${url}">${name}</p>
           </label>`;
         grid.appendChild(div);
       });
       updateCount();
+    }
+
+    // 実際に読み込めた画像から本当の縦横を表示する
+    function tagSize(img) {
+      const badge = img.parentElement.querySelector('.size-badge');
+      if (badge && img.naturalWidth) {
+        badge.textContent = `${img.naturalWidth}×${img.naturalHeight}`;
+      }
     }
 
     function filterImages(btn) {
